@@ -1,0 +1,87 @@
+{
+  "name": "@gblab/localhost",
+  "version": "0.1.0",
+  "description": "Start and stop a development session for each Git worktree.",
+  "keywords": [
+    "cli",
+    "development",
+    "docker-compose",
+    "environment",
+    "git-worktree",
+    "localhost",
+    "portless"
+  ],
+  "homepage": "https://github.com/gerardbalaoro/localhost#readme",
+  "bugs": {
+    "url": "https://github.com/gerardbalaoro/localhost/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gerardbalaoro/localhost.git"
+  },
+  "bin": {
+    "localhost": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    ".crust/root/skills",
+    "README.md"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "imports": {
+    "#package": "./package.json"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "oxlint --type-aware --type-check .",
+    "lint": "oxlint .",
+    "fix": "pnpm format && pnpm lint:fix",
+    "format": "oxfmt --write .",
+    "prepack": "pnpm build",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck",
+    "prepare": "lefthook install",
+    "lint:fix": "oxlint --fix .",
+    "format:check": "oxfmt --check ."
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.8.1",
+    "@crustjs/core": "^0.5.6",
+    "@crustjs/extensions": "^0.5.6",
+    "@crustjs/skills": "^0.5.6",
+    "c12": "4.0.0-rc.2",
+    "proper-lockfile": "^4.1.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/proper-lockfile": "^4.1.4",
+    "execa": "^10.2.1",
+    "get-port": "^7.2.0",
+    "lefthook": "^2.2.2",
+    "oxfmt": "^0.75.0",
+    "oxlint": "^1.90.0",
+    "oxlint-tsgolint": "^7.0.2005",
+    "tsdown": "^0.23.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "ultracite": "^8.1.0",
+    "vitest": "^5.0.5"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.16.1"
+}
