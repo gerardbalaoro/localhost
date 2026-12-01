@@ -1,0 +1,64 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
+      - name: Test compiled API and CLI
+        run: pnpm test tests/api.test.ts tests/cli.test.ts tests/lifecycle.test.ts
+        env:
+          LOCALHOST_TEST_API: dist/index.js
+          LOCALHOST_TEST_CLI: dist/cli.js
+      - name: Install Portless for integration checks
+        run: npm install --global portless@0.18.1
+      - name: Test real Compose and Portless routing
+        run: pnpm test tests/compose-live.test.ts
+        env:
+          LOCALHOST_TEST_LIVE: "1"
+          LOCALHOST_TEST_CLI: dist/cli.js
+
+  # Cross-platform support is a priority. These jobs report without blocking until they pass
+  # reliably; then drop `continue-on-error` to make them required.
+  platforms:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - name: Test compiled API and CLI
+        run: pnpm test tests/api.test.ts tests/cli.test.ts tests/lifecycle.test.ts
+        env:
+          LOCALHOST_TEST_API: dist/index.js
+          LOCALHOST_TEST_CLI: dist/cli.js
