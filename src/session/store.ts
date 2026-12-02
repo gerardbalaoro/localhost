@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { Identity } from "@/process/identity";
 import { SessionSchema, SessionVersionSchema } from "@/session/schema";
@@ -25,6 +26,22 @@ function stateHome(env: NodeJS.ProcessEnv): string {
   const xdg = env.XDG_STATE_HOME;
 
   return xdg === undefined || xdg === "" ? path.join(homedir(), ".local", "state") : xdg;
+}
+
+// Windows refuses to replace a file while another process (a reader, an antivirus scan) has it open.
+const ReplaceAttempts = 10;
+
+async function replace(from: string, to: string, attempt = 1): Promise<void> {
+  try {
+    await rename(from, to);
+  } catch (error) {
+    if (attempt >= ReplaceAttempts || !errno(error, "EPERM", "EACCES", "EBUSY")) {
+      throw error;
+    }
+
+    await delay(attempt * 20);
+    await replace(from, to, attempt + 1);
+  }
 }
 
 function directory(env: NodeJS.ProcessEnv = process.env): string {
@@ -133,7 +150,7 @@ export class Store {
 
     try {
       await writeFile(temp, JSON.stringify(session, null, 2), { flag: "wx", mode: 0o600 });
-      await rename(temp, this.file);
+      await replace(temp, this.file);
     } catch (error) {
       await rm(temp, { force: true });
       throw error;

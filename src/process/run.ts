@@ -59,10 +59,12 @@ export async function run(command: string | string[], options: RunOptions): Prom
   const output = options.shouldInherit ? "inherit" : "pipe";
 
   // Without a shell, Windows runs `.cmd` shims (such as npm-installed CLIs) only through cmd.exe;
-  // cross-spawn resolves them with PATHEXT and escapes their arguments.
-  const { spawn } = Group.isWindows
-    ? await import("cross-spawn")
-    : await import("node:child_process");
+  // cross-spawn resolves them with PATHEXT and escapes their arguments. Shell commands skip it: its
+  // missing-command check would read any exit code 1 as ENOENT.
+  const { spawn } =
+    Group.isWindows && Array.isArray(command)
+      ? await import("cross-spawn")
+      : await import("node:child_process");
 
   const since = Date.now();
 
