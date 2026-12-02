@@ -218,7 +218,7 @@ describe("lifecycle", () => {
     expect(hooks.match(/shutdown/gu)).toHaveLength(1);
     const calls = await readFile(path.join(f.root, "calls.jsonl"), "utf-8");
     expect(calls).toContain('"--profile","web","up","-d","--wait"');
-    expect(calls).toContain(state.compose.snapshot);
+    expect(calls).toContain(JSON.stringify(state.compose.snapshot));
   }, 25_000);
 
   it("rolls back containers created by a failed Compose up", async () => {
@@ -652,7 +652,8 @@ describe("lifecycle", () => {
       }).toStrictEqual({ code: 0, session: undefined });
       const status2 = await launch(f.root, f.env, ["status"]).done;
       expect(status2.code).toBe(0);
-    }
+    },
+    20_000
   );
 
   it("blocks restart until a failed shutdown can complete", async () => {

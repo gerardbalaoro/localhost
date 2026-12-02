@@ -18,6 +18,9 @@ const Cli = path.resolve(process.env.LOCALHOST_TEST_CLI ?? "src/cli.ts");
 const Tsx = import.meta.resolve("tsx");
 const CliArgs = [...(Cli.endsWith(".ts") ? ["--import", Tsx] : []), Cli];
 
+// A stopped command reports SIGTERM's conventional code; Windows ends it with taskkill, which exits 1.
+const TerminatedCode = process.platform === "win32" ? 1 : 143;
+
 async function fixture(body: string, config = {}) {
   const root = await createGitRepo();
   const state = await createTempDir();
@@ -503,7 +506,7 @@ catch(error) { console.log(JSON.stringify({ code: result.code, error: error.mess
 
     const output = await f.execute();
     expect(JSON.parse(output.stdout)).toStrictEqual({
-      code: 143,
+      code: TerminatedCode,
       error: "The session has stopped",
     });
     await expect(readFile(path.join(f.root, "unexpected"))).rejects.toMatchObject({
@@ -541,7 +544,7 @@ try {
 
     expect(result.tracked).toHaveLength(2);
     expect(new Set(result.tracked).size).toBe(2);
-    expect(result.results).toStrictEqual([143, 143]);
+    expect(result.results).toStrictEqual([TerminatedCode, TerminatedCode]);
     await expect(new Store(await Workspaces.git(f.root), f.state).read()).resolves.toBeUndefined();
   }, 25_000);
 
