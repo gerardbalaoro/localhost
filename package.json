@@ -62,10 +62,12 @@
     "@crustjs/extensions": "^0.5.6",
     "@crustjs/skills": "^0.5.6",
     "c12": "4.0.0-rc.2",
+    "cross-spawn": "7.0.6",
     "proper-lockfile": "^4.1.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/cross-spawn": "^6.0.6",
     "@types/node": "^26.6.6",
     "@types/proper-lockfile": "^4.1.4",
     "execa": "^10.2.1",

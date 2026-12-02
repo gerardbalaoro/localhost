@@ -50,6 +50,14 @@ async function readLinuxProcess(pid: number) {
   }
 }
 
+// .NET ticks are 100 ns intervals since 0001-01-01; the Unix epoch is this many ticks later.
+const EpochTicks = 621_355_968_000_000_000n;
+
+/** Converts a Windows start token (UTC ticks) to epoch milliseconds, rounded down. */
+function windowsStartTime(token: string): number {
+  return Number((BigInt(token) - EpochTicks) / 10_000n);
+}
+
 // The boot ID never changes while this process runs.
 let boot: string | undefined;
 
@@ -158,15 +166,18 @@ async function stop(identity: Identity): Promise<void> {
   }
 
   if (process.platform === "win32") {
-    if (!current.startToken) {
-      return;
-    }
-
     if (!identity.startToken) {
+      if (!current.startToken) {
+        return;
+      }
+
       throw new Error(`Cannot verify process identity for PID ${identity.pid}`);
     }
 
-    if (!(await Group.terminate(identity.pid)) && (await matches(identity))) {
+    // The root may have exited; its creation time bounds the orphaned descendants to reap.
+    if (
+      !(await Group.terminate({ pid: identity.pid, since: windowsStartTime(identity.startToken) }))
+    ) {
       throw new Error(`Could not terminate process tree ${identity.pid}`);
     }
 
@@ -195,7 +206,7 @@ async function stop(identity: Identity): Promise<void> {
   }
 
   // Signal-0 polling counts unreaped zombies; confirm with a live-member scan before failing.
-  if (await Group.terminate(identity.pid)) {
+  if (await Group.terminate({ pid: identity.pid })) {
     return;
   }
 

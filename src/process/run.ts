@@ -1,9 +1,9 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { StringDecoder } from "node:string_decoder";
 
 import { Group } from "@/process/group";
+import { errno } from "@/utils/error";
 
 export interface RunOptions {
   cwd: string;
@@ -31,6 +31,10 @@ export type Executor = (
 
 const MaxCapture = 1024 * 1024;
 
+// How long Windows waits for output to close after the root exits before scanning for the
+// descendants holding it open. The scan is slow, and most commands close output as they exit.
+const OrphanGrace = 250;
+
 function exitCode(code: number | null, signal: NodeJS.Signals | null): number {
   if (code !== null) {
     return code;
@@ -54,6 +58,14 @@ export async function run(command: string | string[], options: RunOptions): Prom
   const token = randomUUID();
   const output = options.shouldInherit ? "inherit" : "pipe";
 
+  // Without a shell, Windows runs `.cmd` shims (such as npm-installed CLIs) only through cmd.exe;
+  // cross-spawn resolves them with PATHEXT and escapes their arguments.
+  const { spawn } = Group.isWindows
+    ? await import("cross-spawn")
+    : await import("node:child_process");
+
+  const since = Date.now();
+
   const child = spawn(file, args, {
     cwd: options.cwd,
     detached: Group.detached,
@@ -73,20 +85,23 @@ export async function run(command: string | string[], options: RunOptions): Prom
     throw new Error(`Unable to execute ${file}: ${error.message}`, { cause: error });
   }
 
+  const root = { child, pid, since };
   const captured = { bytes: 0, stderr: "", stdout: "" };
+  let missing: Error | undefined;
   let hasOverflow = false;
   let killTimer: NodeJS.Timeout | undefined;
+  let orphanTimer: NodeJS.Timeout | undefined;
 
   const abort = () => {
-    Group.signal(pid, "SIGTERM", child);
+    Group.signal(root, "SIGTERM");
     killTimer ??= setTimeout(() => {
-      Group.signal(pid, "SIGKILL", child);
+      Group.signal(root, "SIGKILL");
     }, 2000).unref();
   };
 
   // Like a terminal, a parent that exits takes its children with it.
   const orphan = () => {
-    Group.signal(pid, "SIGTERM", child);
+    Group.signal(root, "SIGTERM");
   };
 
   const sink = (channel: "stdout" | "stderr") => {
@@ -113,14 +128,30 @@ export async function run(command: string | string[], options: RunOptions): Prom
     };
   };
 
+  // On Windows, cross-spawn reports a missing command once its cmd.exe wrapper exits. Other errors
+  // (such as a failed kill) are settled by waiting for the tree to exit.
+  child.on("error", (error) => {
+    if (errno(error, "ENOENT")) {
+      missing = error;
+    }
+  });
   child.stdout?.on("data", sink("stdout"));
   child.stderr?.on("data", sink("stderr"));
   const closed = Promise.withResolvers<[number | null, NodeJS.Signals | null]>();
   child.once("close", (code, signal) => {
+    clearTimeout(orphanTimer);
     closed.resolve([code, signal]);
   });
   // Background descendants may keep stdout open; reap the tree as soon as the root exits.
-  child.once("exit", abort);
+  child.once("exit", () => {
+    if (Group.isWindows) {
+      orphanTimer = setTimeout(abort, OrphanGrace);
+
+      return;
+    }
+
+    abort();
+  });
   options.signal?.addEventListener("abort", abort, { once: true });
   process.once("exit", orphan);
 
@@ -134,7 +165,11 @@ export async function run(command: string | string[], options: RunOptions): Prom
     }
 
     const [code, signal] = await closed.promise;
-    await Group.terminate(pid, child);
+    await Group.terminate(root);
+
+    if (missing) {
+      throw new Error(`Unable to execute ${file}: ${missing.message}`, { cause: missing });
+    }
 
     if (hasOverflow) {
       throw new Error("Command output exceeded the 1 MiB capture limit");
@@ -143,6 +178,7 @@ export async function run(command: string | string[], options: RunOptions): Prom
     return { code: exitCode(code, signal), stderr: captured.stderr, stdout: captured.stdout };
   } finally {
     clearTimeout(killTimer);
+    clearTimeout(orphanTimer);
     options.signal?.removeEventListener("abort", abort);
     process.off("exit", orphan);
     await options.onSettled?.(token);
