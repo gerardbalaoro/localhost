@@ -18,7 +18,8 @@ const temporary: string[] = [];
 afterEach(async () => {
   await Promise.all(
     temporary.splice(0).map(async (dir) => {
-      await rm(dir, { force: true, recursive: true });
+      // Windows keeps a directory busy until processes using it have fully exited.
+      await rm(dir, { force: true, maxRetries: 20, recursive: true, retryDelay: 250 });
     })
   );
 });
@@ -51,4 +52,26 @@ export async function createGitRepo(): Promise<string> {
 
 export async function writeConfig(root: string, config: FixtureValue): Promise<void> {
   await writeFile(path.join(root, "package.json"), JSON.stringify({ localhost: config }));
+}
+
+/**
+ * Writes a Node.js script that runs as the command `name` from `bin`. Windows cannot execute
+ * shebang scripts, so it gets a `.cmd` shim like the ones npm installs.
+ */
+export async function writeExecutable(bin: string, name: string, script: string): Promise<void> {
+  if (process.platform !== "win32") {
+    await writeFile(path.join(bin, name), `#!${process.execPath}\n${script}`, { mode: 0o755 });
+
+    return;
+  }
+
+  await writeFile(path.join(bin, `${name}.js`), script);
+  await writeFile(path.join(bin, `${name}.cmd`), `@"${process.execPath}" "%~dp0${name}.js" %*\r\n`);
+}
+
+/** An environment with `bin` first on the search path. Windows spells the variable `Path`. */
+export function prependPath(env: NodeJS.ProcessEnv, bin: string): NodeJS.ProcessEnv {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+
+  return { ...env, [key]: `${bin}${path.delimiter}${env[key] ?? ""}` };
 }

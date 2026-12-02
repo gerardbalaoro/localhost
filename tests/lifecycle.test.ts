@@ -7,7 +7,13 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setInterval as interval } from "node:timers/promises";
 
-import { writeConfig, createGitRepo, createTempDir } from "@tests/helpers";
+import {
+  createGitRepo,
+  createTempDir,
+  prependPath,
+  writeConfig,
+  writeExecutable,
+} from "@tests/helpers";
 import { execa } from "execa";
 import getPort from "get-port";
 import { describe, afterEach, expect, it } from "vitest";
@@ -16,7 +22,16 @@ import { z } from "zod";
 import type { Config } from "@/config/types";
 import { Identity } from "@/process/identity";
 import { Store } from "@/session/store";
+import { errno } from "@/utils/error";
 import { Workspaces } from "@/workspace/resolve";
+
+// Console signals cannot be sent to another process on Windows; `child.kill` terminates it outright.
+const hasSignals = process.platform !== "win32";
+
+/** A shell command that sleeps, in both sh and cmd.exe. */
+function sleepCommand(seconds: number): string {
+  return `node -e "setTimeout(() => {}, ${seconds * 1000})"`;
+}
 
 async function waitUntil(check: () => Promise<boolean>, diagnostic = () => "", timeout = 10_000) {
   if (await check()) {
@@ -41,18 +56,15 @@ async function createFixture(extra: Partial<Config> = {}) {
   const state = await createTempDir();
   const bin = path.join(await createTempDir(), "bin");
   await mkdir(bin);
-  await writeFile(path.join(bin, "portless"), "#!/bin/sh\nexit 1\n", {
-    mode: 0o755,
-  });
+  await writeExecutable(bin, "portless", "process.exit(1);\n");
   const port = await getPort();
 
   const env = {
-    ...process.env,
+    ...prependPath(process.env, bin),
     FROM_URL: `http://localhost:${port}`,
     LOCALHOST_STATE_DIR: state,
     MESSAGE: "hello",
     NO_COLOR: "1",
-    PATH: `${bin}:${process.env.PATH}`,
     TSX_TSCONFIG_PATH: path.resolve("tsconfig.json"),
     WEB_PORT: String(port),
     WEB_URL: `http://localhost:${port}`,
@@ -86,7 +98,7 @@ createServer((_request, response) => response.end(process.env.MESSAGE))
   });
   const store = new Store(await Workspaces.resolve("project", root), state);
 
-  return { env, root, state, store };
+  return { bin, env, root, state, store };
 }
 
 async function composeFixture() {
@@ -95,12 +107,9 @@ async function composeFixture() {
     run: undefined,
   });
 
-  const [bin] = f.env.PATH.split(":");
-  assert.ok(bin !== undefined);
   await writeFile(path.join(f.root, "compose dev.yml"), "services: {}\n");
 
-  const script = `#!${process.execPath}
-const fs = require("node:fs");
+  const script = `const fs = require("node:fs");
 const args = process.argv.slice(2);
 fs.appendFileSync("calls.jsonl", JSON.stringify(args) + "\\n");
 if (args[0] === "--version") console.log("0.18.1");
@@ -122,7 +131,7 @@ else if (args.includes("up")) {
 
   await Promise.all(
     ["portless", "docker"].map(async (binary) => {
-      await writeFile(path.join(bin, binary), script, { mode: 0o755 });
+      await writeExecutable(f.bin, binary, script);
     })
   );
 
@@ -135,11 +144,17 @@ describe("lifecycle", () => {
   const children: ChildProcess[] = [];
   const cleanups: (() => Promise<void>)[] = [];
   afterEach(async () => {
-    for (const child of children.splice(0)) {
-      if (child.exitCode === null && child.signalCode === null) {
+    await Promise.all(
+      children.splice(0).map(async (child) => {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          return;
+        }
+
+        const exited = once(child, "exit");
         child.kill("SIGTERM");
-      }
-    }
+        await exited;
+      })
+    );
 
     await Promise.all(
       cleanups.splice(0).map(async (fn) => {
@@ -379,7 +394,7 @@ describe("lifecycle", () => {
   it("localhost stop can cancel startup while bootstrap is still running", async () => {
     const f = await createFixture({
       hooks: {
-        bootstrap: "node hook.cjs bootstrap; sleep 60",
+        bootstrap: `node hook.cjs bootstrap && ${sleepCommand(60)}`,
         shutdown: "node hook.cjs shutdown",
       },
     });
@@ -400,21 +415,25 @@ describe("lifecycle", () => {
     );
   }, 15_000);
 
-  it("SIGINT stops the main process and executes shutdown", async () => {
-    const f = await createFixture();
-    const owner = launch(f.root, f.env, ["start"]);
-    await waitUntil(async () => {
-      const session = await f.store.read();
+  it.runIf(hasSignals)(
+    "SIGINT stops the main process and executes shutdown",
+    async () => {
+      const f = await createFixture();
+      const owner = launch(f.root, f.env, ["start"]);
+      await waitUntil(async () => {
+        const session = await f.store.read();
 
-      return session?.status === "running";
-    }, owner.output);
-    owner.child.kill("SIGINT");
-    const exited = await owner.done;
-    expect(exited.code).toBe(130);
-    await expect(f.store.read()).resolves.toBeUndefined();
-  }, 15_000);
+        return session?.status === "running";
+      }, owner.output);
+      owner.child.kill("SIGINT");
+      const exited = await owner.done;
+      expect(exited.code).toBe(130);
+      await expect(f.store.read()).resolves.toBeUndefined();
+    },
+    15_000
+  );
 
-  it.each([
+  it.runIf(hasSignals).each([
     { code: 130, signal: "SIGINT" },
     { code: 143, signal: "SIGTERM" },
   ] as const)(
@@ -505,7 +524,16 @@ describe("lifecycle", () => {
         const [tracked] = old.processes;
         assert.ok(tracked);
         const leader = tracked.pid;
-        process.kill(leader, "SIGKILL");
+
+        try {
+          process.kill(leader, "SIGKILL");
+        } catch (error) {
+          // On Windows, the owner's job object already ended its direct children.
+          if (!errno(error, "ESRCH")) {
+            throw error;
+          }
+        }
+
         await waitUntil(async () => {
           const identity = await Identity.get(leader);
 
@@ -533,7 +561,7 @@ describe("lifecycle", () => {
 
   it("serializes two simultaneous starts before either has published a session", async () => {
     const f = await createFixture({
-      hooks: { bootstrap: "sleep 1", shutdown: "node hook.cjs shutdown" },
+      hooks: { bootstrap: sleepCommand(1), shutdown: "node hook.cjs shutdown" },
     });
 
     const a = launch(f.root, f.env, ["start"]);

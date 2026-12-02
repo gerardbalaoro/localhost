@@ -116,11 +116,19 @@ describe("process", () => {
     expect(result.stderr).toBe("");
   });
 
-  it("terminates descendants that retain stdout after the shell exits", async () => {
+  it("terminates descendants that retain stdout after the root exits", async () => {
     const output: string[] = [];
     const before = Date.now();
 
-    const result = await run("sleep 60 & printf done; exit 4", {
+    const script = `
+require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
+  stdio: "inherit",
+}).unref();
+process.stdout.write("done");
+process.exitCode = 4;
+`;
+
+    const result = await run([process.execPath, "-e", script], {
       cwd: await createTempDir(),
       env: inherit(),
       onOutput: (chunk) => {
@@ -133,14 +141,17 @@ describe("process", () => {
     expect(Date.now() - before).toBeLessThan(5000);
   }, 7000);
 
-  it("preserves exit codes from signal-terminated commands", async () => {
-    const result = await run("kill -KILL $$", {
-      cwd: await createTempDir(),
-      env: inherit(),
-    });
+  it.skipIf(process.platform === "win32")(
+    "preserves exit codes from signal-terminated commands",
+    async () => {
+      const result = await run("kill -KILL $$", {
+        cwd: await createTempDir(),
+        env: inherit(),
+      });
 
-    expect(result.code).toBe(137);
-  });
+      expect(result.code).toBe(137);
+    }
+  );
 
   it("reports missing executables and does not start aborted commands", async () => {
     const options = { cwd: await createTempDir(), env: inherit() };

@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { createGitRepo, createTempDir, writeConfig } from "@tests/helpers";
 import { execa } from "execa";
@@ -34,7 +35,7 @@ async function fixture(body: string, config = {}) {
   const script = path.join(root, "script.mjs");
   await writeFile(
     script,
-    `import { localhost, Localhost } from ${JSON.stringify(Entry)};\n${body}`
+    `import { localhost, Localhost } from ${JSON.stringify(pathToFileURL(Entry).href)};\n${body}`
   );
 
   const env = {
@@ -51,7 +52,11 @@ async function fixture(body: string, config = {}) {
         [
           ...(Entry.endsWith(".ts") ? ["--import", Tsx] : []),
           ...(isInline
-            ? ["--input-type=module", "--eval", `await import(${JSON.stringify(script)})`]
+            ? [
+                "--input-type=module",
+                "--eval",
+                `await import(${JSON.stringify(pathToFileURL(script).href)})`,
+              ]
             : [script]),
         ],
         {

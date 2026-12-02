@@ -30,14 +30,38 @@ describe("session", () => {
 
     await store.write(session);
     await expect(store.read()).resolves.toStrictEqual(session);
-    const stats = await stat(store.file);
-    expect(stats.mode % 0o1000).toBe(0o600);
     await store.remove("different");
     await expect(store.read()).resolves.toStrictEqual(session);
     await expect(acquire(store)).rejects.toThrow("already running");
     await store.remove("one");
     await expect(store.read()).resolves.toBeUndefined();
   });
+
+  // Windows ignores POSIX modes; the per-user state directory protects the file there.
+  it.skipIf(process.platform === "win32")(
+    "writes session state readable only by its owner",
+    async () => {
+      const workspace = await Workspaces.resolve("project", await createGitRepo());
+      const store = new Store(workspace, await createTempDir());
+      const owner = await Identity.get(process.pid);
+
+      await store.write({
+        env: {},
+        id: "one",
+        ownerStartToken: owner.startToken,
+        pid: process.pid,
+        processes: [],
+        root: workspace.root,
+        startedAt: new Date().toISOString(),
+        status: "running",
+        version: 1,
+        workspace: workspace.name,
+      });
+
+      const stats = await stat(store.file);
+      expect(stats.mode % 0o1000).toBe(0o600);
+    }
+  );
 
   it("reports session files from an incompatible version instead of field errors", async () => {
     const workspace = await Workspaces.resolve("project", await createGitRepo());
