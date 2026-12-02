@@ -42,6 +42,7 @@ export class Store {
   readonly file: string;
   readonly lockTarget: string;
   readonly snapshotFile: string;
+  readonly stopFile: string;
   private prepared?: Promise<string | undefined>;
 
   constructor(workspace: Pick<Workspace, "root">, base = directory()) {
@@ -51,6 +52,7 @@ export class Store {
     this.file = path.join(this.directory, "session.json");
     this.lockTarget = path.join(this.directory, "owner");
     this.snapshotFile = path.join(this.directory, "compose.json");
+    this.stopFile = path.join(this.directory, "stop");
   }
 
   /** Opens the store for the Git worktree containing `cwd`. */
@@ -143,6 +145,7 @@ export class Store {
 
     if (session?.id === id) {
       await rm(this.snapshotFile, { force: true });
+      await rm(this.stopFile, { force: true });
       await rm(this.file, { force: true });
     }
   }

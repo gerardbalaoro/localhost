@@ -45,6 +45,10 @@ export class Journal {
     this.store = store;
   }
 
+  get id(): string {
+    return this.state.id;
+  }
+
   static async create(workspace: Workspace, store: Store): Promise<Journal> {
     const { pid, startToken } = await owner();
 

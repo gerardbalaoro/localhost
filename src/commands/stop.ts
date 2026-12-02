@@ -1,11 +1,11 @@
 import { defineCommand } from "@crustjs/core";
 
 async function stop(cwd = process.cwd()): Promise<number> {
+  const { Control } = await import("@/session/control");
   const { Journal } = await import("@/session/lifecycle");
   const { acquire } = await import("@/session/lock");
   const { Store } = await import("@/session/store");
   const { UI } = await import("@/ui/index");
-  const { errno } = await import("@/utils/error");
   const { poll } = await import("@/utils/poll");
   const store = await Store.open(cwd);
   const session = await store.read();
@@ -23,13 +23,7 @@ async function stop(cwd = process.cwd()): Promise<number> {
   };
 
   if (await Store.alive(session)) {
-    try {
-      process.kill(session.pid, "SIGTERM");
-    } catch (error) {
-      if (!errno(error, "ESRCH")) {
-        throw error;
-      }
-    }
+    await Control.request(store, session);
 
     // The owner cleans up after itself; wait until it exits or removes its session.
     const isDone = await poll(async () => !(await Store.alive(session)) || !(await isCurrent()), {

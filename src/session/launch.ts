@@ -3,6 +3,7 @@ import { load } from "@/config/load";
 import type { Extension } from "@/config/types";
 import { inherit } from "@/process/env";
 import type { ProcessResult } from "@/process/run";
+import { Control } from "@/session/control";
 import { Execution } from "@/session/execution";
 import { Journal, cleanupFailure } from "@/session/lifecycle";
 import { acquire, running } from "@/session/lock";
@@ -109,6 +110,7 @@ export async function launch(
     await recover(store, ui);
 
     const journal = await Journal.create(workspace, store);
+    cleanup.defer(Control.listen(store, journal.id));
     cleanup.defer(async () => {
       const failure = await journal.cleanup(ui);
 
