@@ -23,7 +23,7 @@ async function start(cwd = process.cwd()): Promise<number> {
 
 export default defineCommand(
   "start",
-  { description: "Start development in this workspace" },
+  { description: "Start development in this worktree" },
   (command) =>
     command.action(async () => {
       process.exitCode = await start();

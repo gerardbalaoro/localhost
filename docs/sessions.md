@@ -33,11 +33,15 @@ a 30-second limit; Compose teardown has a 120-second limit. A `localhost stop` i
 that the owner is still shutting down; allow it to finish or retry.
 
 Session state includes the configured `env` values and the resolved Compose configuration, which may
-contain secrets. Files use owner-only permissions. State lives in
-`~/Library/Application Support/gblab/localhost` on macOS, `%LOCALAPPDATA%\gblab\localhost` on
-Windows, and `$XDG_STATE_HOME/gblab/localhost` (default `~/.local/state/gblab/localhost`) elsewhere.
-Set `LOCALHOST_STATE_DIR` to override the location.
+contain secrets. On macOS and Linux, files use owner-only permissions; on Windows, they inherit the
+access rules of your user profile. State lives in `~/Library/Application Support/gblab/localhost` on
+macOS, `%LOCALAPPDATA%\gblab\localhost` on Windows, and `$XDG_STATE_HOME/gblab/localhost` (default
+`~/.local/state/gblab/localhost`) elsewhere. Set `LOCALHOST_STATE_DIR` to override the location.
 
 `localhost` supports macOS, Linux, and Windows. Hooks and `run` commands go through the platform
 shell: `/bin/sh` on macOS and Linux, and `cmd.exe` on Windows. Write them in a syntax that every
-shell your team uses accepts. `localhost exec` runs its arguments directly, without a shell.
+shell your team uses accepts. `localhost exec` runs its arguments directly, without a shell. On
+Windows, it also finds `.cmd` and `.bat` commands such as `npm`.
+
+Windows has no process groups, so recovery after a crash finds leftover processes by their parent. A
+process whose parent had already exited before the crash is not found; end it in Task Manager.

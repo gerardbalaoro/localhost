@@ -1,6 +1,6 @@
 # Contributing
 
-Use Node.js 24.11+ or 26+ and the pnpm version in `package.json`. Clone
+To build from source, use Node.js 24.11+ or 26+ and the pnpm version in `package.json`. Clone
 [the repository](https://github.com/gerardbalaoro/localhost), then run:
 
 ```sh
@@ -11,7 +11,7 @@ pnpm build
 ```
 
 Use `pnpm dev --help` to run the CLI from source. To try the build in another project, run
-`node /absolute/path/to/localhost/dist/cli.js` from that project's Git workspace.
+`node /absolute/path/to/localhost/dist/cli.js` from that project's Git worktree.
 
 ## Tests
 

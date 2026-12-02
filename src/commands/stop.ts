@@ -68,7 +68,7 @@ async function stop(cwd = process.cwd()): Promise<number> {
 
 export default defineCommand(
   "stop",
-  { description: "Stop the session and clean up this workspace" },
+  { description: "Stop the session and clean up this worktree" },
   (command) =>
     command.action(async () => {
       process.exitCode = await stop();

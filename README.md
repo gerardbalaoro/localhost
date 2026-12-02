@@ -12,6 +12,9 @@ project uses containers. Runs on macOS, Linux, and Windows.
 npm install --global @gblab/localhost portless
 ```
 
+To run it without installing, use the scoped name: `npx @gblab/localhost start`. Plain
+`npx localhost` runs an unrelated package.
+
 `localhost` uses [Portless](https://portless.sh) to give your apps named URLs. Follow its setup
 instructions to trust its HTTPS certificate.
 
@@ -54,6 +57,7 @@ This runs only the containers. To also run your `dev` script, add `"run": "portl
 | `localhost stop`              | Stop the session. After a crash, this also finishes the cleanup. |
 | `localhost status`            | Show whether a session is running.                               |
 | `localhost exec <command...>` | Run a command with the session's environment variables.          |
+| `localhost skills`            | Install the `localhost` skill for your coding agents.            |
 
 ## Documentation
 
