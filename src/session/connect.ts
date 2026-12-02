@@ -12,9 +12,13 @@ export async function connect(cwd: string, config: Extension): Promise<Running> 
   const worker = new URL(isSource ? "../worker.ts" : "./worker.js", import.meta.url);
 
   const child = fork(worker, [], {
+    // Windows ends attached children with their parent, before the owner can clean up after a
+    // caller that exits without stopping. Detached, it outlives the caller as on POSIX.
+    detached: process.platform === "win32",
     // The owner has its own entrypoint; caller eval/debug flags must not leak into it.
     execArgv: isSource ? ["--import", import.meta.resolve("tsx")] : [],
     stdio: ["inherit", "ignore", "pipe", "ipc"],
+    windowsHide: true,
   });
 
   const ready = Promise.withResolvers<Running>();
