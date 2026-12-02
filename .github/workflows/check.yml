@@ -45,12 +45,11 @@ jobs:
           LOCALHOST_TEST_LIVE: "1"
           LOCALHOST_TEST_CLI: dist/cli.js
 
-  # Cross-platform support is a priority. These jobs report without blocking until they pass
-  # reliably; then drop `continue-on-error` to make them required.
+  # macOS and Windows are supported platforms. Runners there have no Linux containers, so the live
+  # Compose and Portless test runs only on Linux.
   platforms:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     timeout-minutes: 20
     strategy:
       fail-fast: false
