@@ -28,6 +28,15 @@ jobs:
         env:
           LOCALHOST_TEST_API: dist/index.js
           LOCALHOST_TEST_CLI: dist/cli.js
+      - name: Test the packed package in a consumer project
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm init --yes > /dev/null
+          npm install "$RUNNER_TEMP"/gblab-localhost-*.tgz
+          npx --no-install localhost --version
+          node --input-type=module --eval 'import { localhost } from "@gblab/localhost"; if (typeof localhost.run !== "function") throw new Error("Missing API export");'
       - name: Install Portless for integration checks
         run: npm install --global portless@0.18.1
       - name: Test real Compose and Portless routing
